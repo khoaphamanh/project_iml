@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# dataset (downloaded automatically by main.py)
+data/MVTec_dataset/
+data/temp_download.zip

@@ -1,47 +1,45 @@
-import requests
-import zipfile
+"""Download and extract the MVTec AD hazelnut subset used in this project."""
+
 import os
+import zipfile
+
+import requests
 from tqdm import tqdm
 
 
-def download_and_unzip(cf):
+def download_and_unzip(cf) -> None:
+    """Download the dataset zip into ``cf.data_dir`` and extract it.
 
-    # config
-    seafile_url = cf.seafile_url
-    path_data_dir = cf.path_data_dir
+    Does nothing if ``cf.dataset_dir`` already exists.
 
-    # Create directory
-    os.makedirs(path_data_dir, exist_ok=True)
-
-    # Check if data exists
-    path_data_mvtec = cf.path_data_mvtec
-
-    if os.path.exists(path_data_mvtec):
-        print(f"Data already exists in: {path_data_dir}")
-        print(f"Dataset Image MVTec: {path_data_mvtec}")
+    Args:
+        cf: Experiment config (provides ``dataset_url``, ``data_dir`` and ``dataset_dir``).
+    """
+    if os.path.exists(cf.dataset_dir):
+        print(f"Dataset already exists: {cf.dataset_dir}")
         return
 
-    print(f"Downloading from Seafile... {seafile_url}")
-    zip_path = os.path.join(path_data_dir, "temp_download.zip")
+    os.makedirs(cf.data_dir, exist_ok=True)
+    zip_path = os.path.join(cf.data_dir, "temp_download.zip")
 
-    # Download file (302 redirect will be followed automatically)
-    response = requests.get(seafile_url, allow_redirects=True, stream=True)
+    # Seafile answers with a redirect to the actual file
+    print(f"Downloading dataset from {cf.dataset_url}")
+    with requests.get(
+        cf.dataset_url, allow_redirects=True, stream=True, timeout=60
+    ) as response:
+        response.raise_for_status()
+        with open(zip_path, "wb") as f:
+            for chunk in response.iter_content(chunk_size=8192):
+                f.write(chunk)
+    print(f"Downloaded: {os.path.getsize(zip_path) / 1024**2:.2f} MB")
 
-    # Save file
-    with open(zip_path, "wb") as f:
-        for chunk in response.iter_content(chunk_size=8192):
-            f.write(chunk)
-
-    print(f"Downloaded: {os.path.getsize(zip_path) / (1024**2):.2f} MB")
-
-    # Extract
-    print("Extracting files...")
-    with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        files = [
-            f for f in zip_ref.namelist() if not ("__MACOSX/" in f or f.startswith("."))
+    # extract, skipping macOS metadata and hidden files
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        members = [
+            m for m in zf.namelist() if "__MACOSX/" not in m and not m.startswith(".")
         ]
-        for file in tqdm(files, desc="Extracting"):
-            zip_ref.extract(file, path_data_dir)
+        for member in tqdm(members, desc="Extracting"):
+            zf.extract(member, cf.data_dir)
 
     os.remove(zip_path)
-    print(f"Complete! Files in: {path_data_dir}")
+    print(f"Dataset ready: {cf.dataset_dir}")

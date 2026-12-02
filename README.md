@@ -33,8 +33,8 @@ The model performs multitask learning:
 
 Where:
 
-* Cross-entropy loss for classification
-* Reconstruction loss for defect mask prediction
+* `L_CE`: class-weighted cross-entropy loss for classification
+* `L_reconstruction`: mean squared error between the predicted mask logits and the binary defect mask
 * β controls the trade-off
 
 ![Figure 1. Training pipeline and model architecture](images/training_pipeline.svg)
@@ -101,7 +101,7 @@ For each image:
 
 1. Let K be the number of defect pixels in the ground-truth mask.
 2. Select the Top-K highest attribution pixels from the explanation map.
-3. Compute he number of selected Top-$K$ pixels that fall within the ground-truth defect region.
+3. Compute the IoU between the Top-K pixels and the ground-truth defect region. Both sets have K pixels, so the score grows with the number of Top-K pixels that fall inside the defect.
 
 The method with highest TKO wins for that image.
 
@@ -121,7 +121,7 @@ Experiments were run over:
 
 ##### Model performance averaged over 10 random seeds (Epoch 30)
 
-| Split | Loss Total | Loss CE | Loss BCE | Balanced Accuracy |
+| Split | Loss Total | Loss CE | Loss MSE | Balanced Accuracy |
 |-------|------------|---------|----------|-------------------|
 | Train | 0.0631 ± 0.0530 | 0.0581 ± 0.0527 | 0.0050 ± 0.0007 | 0.9837 ± 0.0144 |
 | Test  | 0.2087 ± 0.1745 | 0.2006 ± 0.1736 | 0.0081 ± 0.0014 | 0.9443 ± 0.0467 |
@@ -157,14 +157,16 @@ Grad-CAM benefits from high-level semantic feature maps, while SM and IG operate
 
 ## Core Files
 
-| File                     | Description                       |
-| ------------------------ | --------------------------------- |
-| `main_mvt.py`            | Runs full experiment across seeds |
-| `config.py`              | Hyperparameters & path management |
-| `custom_dataset_mvt.py`  | Multitask dataset loader          |
-| `custom_model_mvt.py`    | EfficientNet autoencoder model    |
-| `get_explanations.py`    | Grad-CAM, SM, IG implementations  |
-| `run_mvt.py`             | Training, evaluation, ranking     |
+| File                           | Description                          |
+| ------------------------------ | ------------------------------------ |
+| `main.py`                      | Runs the full experiment across seeds |
+| `config.py`                    | Hyperparameters & path management    |
+| `data/download_dataset.py`     | Dataset download                     |
+| `mvt/custom_dataset_mvt.py`    | Multitask dataset loader             |
+| `mvt/custom_model_mvt.py`      | EfficientNet autoencoder model       |
+| `mvt/get_explanations.py`      | Grad-CAM, SM, IG implementations     |
+| `mvt/run_mvt.py`               | Training, TKO evaluation, ranking, dashboard |
+| `plot_results/plot_results.py` | Statistics across seeds and figures  |
 
 
 
@@ -188,12 +190,14 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
+The package versions are pinned and tested with Python 3.11.11.
+
 ## Running the Project
 
 Run full experiment:
 
 ```bash
-python main_mvt.py
+python main.py
 ```
 
 This will:
@@ -205,7 +209,7 @@ This will:
 * Generate plots
 * Launch interactive Top-K visualization dashboard
 
-Note: We provide pretrained model weights in `mvt/pretrained_models`. If you want to run the project from scratch, remove this folder. Otherwise, the code will use the pretrained weights and compute statistics and metrics based on them.
+Note: We provide pretrained model weights in `mvt/pretrained_models` and their cached metrics in `plot_results/results`. If you want to run the project from scratch, remove `mvt/pretrained_models`: every seed is then retrained and its metrics are recomputed. Otherwise, the code uses the pretrained weights and the cached metrics.
 
 
 

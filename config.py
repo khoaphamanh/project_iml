@@ -1,103 +1,94 @@
-import torch
+"""Experiment configuration: hyperparameters, file paths and seeding."""
+
 import os
 import random
+
 import numpy as np
+import torch
+
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Legacy part of the checkpoint file name, kept so the shipped checkpoints are still found.
+LEGACY_CHECKPOINT_TAG = "True_0_0.5"
 
 
-class ConfigCGC:
-    def __init__(self, seed=42):
+class Config:
+    """Hyperparameters and file paths for one experiment run (one seed).
 
-        # seed
+    Creating a config also creates the output folders and points the torch hub
+    cache to ``mvt/torch_cache`` so the ImageNet weights shipped with the
+    repository are reused.
+
+    Args:
+        seed: Random seed. It is also part of the checkpoint and result file names.
+        epochs: Number of training epochs.
+        num_workers: Number of DataLoader worker processes.
+        data_dir: Folder that holds (or will receive) ``MVTec_dataset``.
+            ``None`` uses ``<project>/data``.
+        output_dir: Root folder for checkpoints, results and figures. ``None``
+            keeps the default locations inside the repository.
+    """
+
+    def __init__(
+        self,
+        seed: int = 42,
+        epochs: int = 30,
+        num_workers: int = 4,
+        data_dir: str | None = None,
+        output_dir: str | None = None,
+    ):
         self.seed = seed
-
-        # model
-        self.n = 2
-        self.num_workers = 4
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.num_workers = num_workers
 
-        # training hyperparameters mvtec
-        self.n_mvt = 30
-        self.batch_size_mvt = 32
-        self.learning_rate_mvt = 0.001
-        self.epochs_mvt = 30
-        self.consistency_mvt = True
-        self.temperature_mvt = 0.5
-        self.beta_mvt = 1
-        self.n_channels_encoder_base_mvt = 16
+        # training hyperparameters
+        self.batch_size = 32
+        self.learning_rate = 0.001
+        self.epochs = epochs
+        self.beta = 1  # weight of the mask reconstruction loss
+        self.decoder_base_channels = 16  # width of the first decoder stage
+        # EfficientNet-B0 has 9 stages, so the whole encoder is fine-tuned
+        self.n_trainable_blocks = 9
 
-        # path config
-        self.path_config = os.path.abspath(__file__)
-        self.path_mother_dir = os.path.dirname(self.path_config)
-
-        # path dataset
-        self.path_data_dir = os.path.join(self.path_mother_dir, "data")
-        self.path_data_mvtec = os.path.join(self.path_data_dir, "MVTec_dataset")
-        self.seafile_url = (
+        # dataset
+        self.data_dir = data_dir or os.path.join(PROJECT_DIR, "data")
+        self.dataset_dir = os.path.join(self.data_dir, "MVTec_dataset")
+        self.dataset_url = (
             "https://seafile.cloud.uni-hannover.de/f/d007fcef288648378676/?dl=1"
         )
 
-        # dataset
-        self.kind_data = ["train", "test"]
+        # cache for the ImageNet weights of EfficientNet-B0
+        self.torch_cache_dir = os.path.join(PROJECT_DIR, "mvt", "torch_cache")
+        os.makedirs(self.torch_cache_dir, exist_ok=True)
+        torch.hub.set_dir(self.torch_cache_dir)
 
-        # path mvt
-        self.path_mvt_dir = os.path.join(self.path_mother_dir, "mvt")
+        # output folders
+        model_root = output_dir or os.path.join(PROJECT_DIR, "mvt")
+        plot_root = output_dir or os.path.join(PROJECT_DIR, "plot_results")
+        self.checkpoint_dir = os.path.join(model_root, "pretrained_models")
+        self.results_dir = os.path.join(plot_root, "results")
+        self.visualize_dir = os.path.join(plot_root, "visualize")
+        for folder in (self.checkpoint_dir, self.results_dir, self.visualize_dir):
+            os.makedirs(folder, exist_ok=True)
 
-        # path torch cache
-        self.path_torch_cache = os.path.join(self.path_mvt_dir, "torch_cache")
-        os.makedirs(self.path_torch_cache, exist_ok=True)
-        torch.hub.set_dir(self.path_torch_cache)
-
-        # path pretrained mvtec models
-        self.path_pretrained_models_mvt_dir = os.path.join(
-            self.path_mvt_dir, "pretrained_models"
+        # output files of this seed
+        checkpoint_name = (
+            f"mvt_model_{seed}_{self.batch_size}_{self.learning_rate}_{epochs}"
+            f"_{LEGACY_CHECKPOINT_TAG}_{self.beta}.pth"
         )
-        os.makedirs(self.path_pretrained_models_mvt_dir, exist_ok=True)
-        self.path_pretrained_models_mvt_pth = os.path.join(
-            self.path_pretrained_models_mvt_dir,
-            f"mvt_model_{self.seed}_{self.batch_size_mvt}_{self.learning_rate_mvt}_{self.epochs_mvt}_{self.consistency_mvt}_{int(self.learning_rate_mvt*100)}_{self.temperature_mvt}_{self.beta_mvt}.pth",
-        )
+        self.path_checkpoint = os.path.join(self.checkpoint_dir, checkpoint_name)
+        self.path_results = os.path.join(self.results_dir, f"results_{seed}.pkl")
 
-        # path tko saved
-        self.path_plot_results_dir = os.path.join(self.path_mother_dir, "plot_results")
-        os.makedirs(self.path_plot_results_dir, exist_ok=True)
-        self.path_visualize_dir = os.path.join(self.path_plot_results_dir, "visualize")
-        os.makedirs(self.path_visualize_dir, exist_ok=True)
-
-        self.path_tko_svg = os.path.join(self.path_visualize_dir, f"tko.svg")
-        self.path_tko_png = os.path.join(self.path_visualize_dir, f"tko.png")
-
-        self.path_accuracy_plot_svg = os.path.join(
-            self.path_visualize_dir, f"accuracy_plot.svg"
-        )
-        self.path_accuracy_plot_png = os.path.join(
-            self.path_visualize_dir, f"accuracy_plot.png"
-        )
-
-        self.path_win_rate_svg = os.path.join(self.path_visualize_dir, f"win_rate.svg")
-        self.path_win_rate_png = os.path.join(self.path_visualize_dir, f"win_rate.png")
-
-        self.path_loss_accuracy_svg = os.path.join(
-            self.path_visualize_dir, f"loss_accuracy.svg"
-        )
-        self.path_loss_accuracy_png = os.path.join(
-            self.path_visualize_dir, f"loss_accuracy.png"
-        )
-
-        # path stats and metrics
-        self.path_results_dir = os.path.join(self.path_plot_results_dir, "results")
-        os.makedirs(self.path_results_dir, exist_ok=True)
-        self.path_results_pkl = os.path.join(
-            self.path_results_dir, f"results_{self.seed}.pkl"
-        )
+    def figure_path(self, name: str, ext: str) -> str:
+        """Return the path of figure ``name`` with extension ``ext`` (e.g. ``"svg"``)."""
+        return os.path.join(self.visualize_dir, f"{name}.{ext}")
 
 
-def set_seed(seed=42):
+def set_seed(seed: int = 42) -> None:
+    """Seed Python, NumPy and PyTorch and make cuDNN deterministic."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
-
-    # Critical for reproducibility on GPU
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
